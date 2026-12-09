@@ -42,3 +42,20 @@ test("HTTP API journal retains synthetic lead and KPI across server restart", as
     });
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
+
+test("customer preview is local, disabled and does not unlock CRM", async () => {
+  const server = createDemoServer({ token });
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  const base = "http://127.0.0.1:" + server.address().port;
+  try {
+    const response = await fetch(base + "/customer-preview");
+    assert.equal(response.status, 200);
+    assert.match(response.headers.get("content-type"), /text\/html/);
+    assert.match(response.headers.get("content-security-policy"), /form-action 'none'/);
+    assert.match(await response.text(), /<fieldset disabled/);
+    assert.equal((await fetch(base + "/api/kpi")).status, 401);
+    assert.equal((await fetch(base + "/customer-preview", {headers: {Origin: "https://example.invalid"}})).status, 403);
+    assert.equal((await fetch(base + "/customer-preview", {method: "POST"})).status, 401);
+  } finally { await new Promise(resolve => server.close(resolve)); }
+});
