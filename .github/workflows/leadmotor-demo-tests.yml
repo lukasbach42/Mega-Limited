@@ -20,3 +20,39 @@ jobs:
           node-version: "22"
       - name: Run synthetic-only tests
         run: node --test leadmotor-prototype/*.test.mjs
+
+  mysql-synthetic-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: synthetic-root-only
+          MYSQL_DATABASE: mega_synthetic
+          MYSQL_USER: mega_test
+          MYSQL_PASSWORD: synthetic-test-only
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h localhost"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=10
+    env:
+      MEGA_SYNTHETIC_TEST: "yes"
+      MEGA_TEST_DSN: "mysql:host=127.0.0.1;port=3306;dbname=mega_synthetic;charset=utf8mb4"
+      MEGA_TEST_USER: mega_test
+      MEGA_TEST_PASSWORD: synthetic-test-only
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check PHP and import disposable schema
+        run: |
+          php -v
+          php -m | grep -Fx pdo_mysql
+          for file in leadmotor-prototype/mysql-staging/*.php; do php -l "$file"; done
+          MYSQL_PWD="$MEGA_TEST_PASSWORD" mysql -h 127.0.0.1 -u "$MEGA_TEST_USER" mega_synthetic < leadmotor-prototype/mysql-staging/schema.sql
+      - name: Run intake and booking smoke tests
+        run: |
+          php leadmotor-prototype/mysql-staging/intake-smoke.php
+          php leadmotor-prototype/mysql-staging/booking-smoke.php
